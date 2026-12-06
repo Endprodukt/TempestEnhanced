@@ -1,6 +1,6 @@
 # Tempest Enhanced: status
 
-## Current state (2026-11-10)
+## Current state (2026-12-06)
 
 - The game logic runs as the original program from the owner's MAME
   `tempest.zip` (rev 3) on the 6502 core. Board, rendering, sound,
@@ -10,9 +10,12 @@
 - Version 0.1.37 is installed and running on the cabinet
   (`pi@192.168.0.122:/persistent/games/tpenhanced`), Pi binary md5
   `5a05142f9b771f76c056fe43c863aa58` (as 0.1.36), VectorPie SDK 0.9.0.
-- Package: `build/vpk/tpenhanced-0.1.37.vpk` (md5
-  `80766c33fa813cd2980953a33eccec04`), GitHub release `v0.1.37`
-  (2026-11-10; not in the Drive folder). Before: 0.1.36 (GitHub
+- Released: 0.1.38, `build/vpk/tpenhanced-0.1.38.vpk` (md5
+  `cae05dedbf319903601119e5ac13e0be`, Pi binary md5 `d0383f4b3096983664d42161c9493e22`), commit 0eb30c1 on `main`, GitHub release
+  `v0.1.38` and the Drive folder `games` (2026-12-06). Not on the cabinet
+  yet, not played on the tube. Before: 0.1.37 (`build/vpk/tpenhanced-0.1.37.vpk`, md5
+  `80766c33fa813cd2980953a33eccec04`, GitHub release `v0.1.37`,
+  2026-11-10; not in the Drive folder), 0.1.36 (GitHub
   `v0.1.36`), 0.1.35 (GitHub `v0.1.35`
   and the Drive folder `games`, 2026-10-27; 0.1.33 is no longer there), `tpenhanced-0.1.33.vpk` (vp-pack, without ROMs,
   md5 `70ac73e1888fc6acc93a60e286f7c3eb`): GitHub release `v0.1.33` of
@@ -22,10 +25,11 @@
   uploaded 2026-10-19. The release's tag points at the repository's
   `main` as pushed 2026-10-19 12:36 (this folder is not a git checkout).
 
-## 0.1.38: CAX 2026, Tempest Tubes, the copy protection out (2026-11-21, not yet on the cabinet)
+## 0.1.38: CAX 2026, Tempest Tubes, the copy protection out (released 2026-12-06, not yet on the cabinet)
 
-- Built on the PC and the Pi (branch `claude/pinball-bugs-copy-protection-c63a7b`),
-  not packaged, not installed, not played on the tube.
+- Released (GitHub `v0.1.38`, Drive folder `games`); not installed on the
+  cabinet, not played on the tube, the chooser's screen not yet seen by
+  the owner after the last fixes.
 - Tempest Tubes' wells are built in, with permission (2026-11-21):
   `rom/tubes.c` (written by `tools/tubes.py` from MAME's merged
   tempest.zip, temptube/tube-118.k1) makes them from revision 3. Tubes
