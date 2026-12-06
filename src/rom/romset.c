@@ -1,4 +1,6 @@
 #include "rom/romset.h"
+#include "rom/cax2026.h"
+#include "rom/tubes.h"
 
 #include "miniz.h"
 
@@ -165,7 +167,14 @@ int tp_romset_load(tp_romset *rs, const char *const *paths, int npaths)
         else if (ends_with_zip(paths[i])) scan_zip(rs, paths[i]);
         else scan_file(rs, paths[i]);
     }
-    return complete(rs) ? 0 : -1;
+    if (!complete(rs)) return -1;
+    /* CAX 2026 and Tempest Tubes' wells: their patches on revision 3,
+     * checked against the chips they give */
+    tp_cax2026_build(rs->cax, rs->prog);
+    rs->have_cax = (uint32_t)mz_crc32(MZ_CRC32_INIT, rs->cax, sizeof rs->cax) == tp_cax2026_crc;
+    tp_tubes_build(rs->tubes, rs->prog);
+    rs->have_tubes = (uint32_t)mz_crc32(MZ_CRC32_INIT, rs->tubes, sizeof rs->tubes) == tp_tubes_crc;
+    return 0;
 }
 
 const char *tp_romset_missing(const tp_romset *rs, char *buf, int size)

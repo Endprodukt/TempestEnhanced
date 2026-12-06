@@ -8,6 +8,18 @@ static int bcd(uint8_t b)
     return (b >> 4) * 10 + (b & 0x0f);
 }
 
+static int g_seven;
+
+void tp_hiscore_seven(int on)
+{
+    g_seven = on;
+}
+
+static int bcd_ok(uint8_t b)
+{
+    return (b & 0x0f) <= 9 && (b >> 4) <= 9;
+}
+
 int tp_hiscore_read(const uint8_t *mem, tp_hiscore *out)
 {
     int n = 0;
@@ -15,10 +27,10 @@ int tp_hiscore_read(const uint8_t *mem, tp_hiscore *out)
         int slot = TP_HISCORE_PLACES - 1 - place;          /* the best is the last */
         const uint8_t *in = &mem[TP_RAM_INITIALS + 3 * slot];
         const uint8_t *sc = &mem[TP_RAM_HISCORES + 3 * slot];
-        if ((sc[0] & 0x0f) > 9 || (sc[0] >> 4) > 9 || (sc[1] & 0x0f) > 9 || (sc[1] >> 4) > 9 ||
-            (sc[2] & 0x0f) > 9 || (sc[2] >> 4) > 9)
+        if (!bcd_ok(sc[0]) || !bcd_ok(sc[1]) || !bcd_ok(sc[2]) || (g_seven && !bcd_ok(mem[TP_RAM_MILLIONS + 3 * slot])))
             return 0;                                       /* not a table (yet) */
         long score = (long)bcd(sc[2]) * 10000 + bcd(sc[1]) * 100 + bcd(sc[0]);
+        if (g_seven) score += (long)bcd(mem[TP_RAM_MILLIONS + 3 * slot]) * 1000000;
         if (score <= 0) continue;
         tp_hiscore *h = &out[n++];
         memset(h->name, 0, sizeof h->name);
@@ -37,6 +49,19 @@ int tp_hiscore_read(const uint8_t *mem, tp_hiscore *out)
 void tp_hiscore_put(uint8_t *mem, const tp_hiscore *table, int count)
 {
     if (count > TP_HISCORE_PLACES) count = TP_HISCORE_PLACES;
+    /* (seven digits: the levels of the table as it was, by name and score) */
+    tp_hiscore was[TP_HISCORE_PLACES];
+    uint8_t was_level[TP_HISCORE_PLACES];
+    int nwas = 0;
+    if (g_seven) {
+        nwas = tp_hiscore_read(mem, was);
+        for (int place = 0, k = 0; place < TP_HISCORE_PLACES && k < nwas; place++) {
+            int slot = TP_HISCORE_PLACES - 1 - place;
+            const uint8_t *sc = &mem[TP_RAM_HISCORES + 3 * slot];
+            if (!sc[0] && !sc[1] && !sc[2] && !mem[TP_RAM_MILLIONS + 3 * slot]) continue;   /* (read skips these) */
+            was_level[k++] = mem[TP_RAM_LEVELS + 3 * slot];
+        }
+    }
     for (int place = 0; place < count; place++) {
         int slot = TP_HISCORE_PLACES - 1 - place;          /* the best is the last */
         uint8_t *in = &mem[TP_RAM_INITIALS + 3 * slot];
@@ -48,7 +73,15 @@ void tp_hiscore_put(uint8_t *mem, const tp_hiscore *table, int count)
             in[2 - k] = ch >= 'A' && ch <= 'Z' ? (uint8_t)(ch - 'A') : 26;     /* else a space */
         }
         long s = table[place].score;
-        if (s > 999999) s = 999999;
+        if (s > (g_seven ? 9999999 : 999999)) s = g_seven ? 9999999 : 999999;
+        if (g_seven) {
+            uint8_t level = 0;
+            for (int k = 0; k < nwas; k++)
+                if (was[k].score == s && !strcmp(was[k].name, name)) { level = was_level[k]; break; }
+            mem[TP_RAM_MILLIONS + 3 * slot] = (uint8_t)(s / 1000000);
+            mem[TP_RAM_LEVELS + 3 * slot] = level;
+            s %= 1000000;
+        }
         for (int k = 0; k < 3; k++, s /= 100) {
             int two = (int)(s % 100);
             sc[k] = (uint8_t)(((two / 10) << 4) | (two % 10));

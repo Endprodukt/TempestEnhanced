@@ -22,6 +22,87 @@
   uploaded 2026-10-19. The release's tag points at the repository's
   `main` as pushed 2026-10-19 12:36 (this folder is not a git checkout).
 
+## 0.1.38: CAX 2026, Tempest Tubes, the copy protection out (2026-11-21, not yet on the cabinet)
+
+- Built on the PC and the Pi (branch `claude/pinball-bugs-copy-protection-c63a7b`),
+  not packaged, not installed, not played on the tube.
+- Tempest Tubes' wells are built in, with permission (2026-11-21):
+  `rom/tubes.c` (written by `tools/tubes.py` from MAME's merged
+  tempest.zip, temptube/tube-118.k1) makes them from revision 3. Tubes
+  changes 845 of the 896 bytes of the wells' table (B97C-BCFB) and
+  nothing else in K1; those 845 ship, the rest comes from the owner's K1.
+  Checked by its CRC (`have_tubes`). No extra chips are searched for any
+  more: the ROM search is as before 0.1.38.
+- Tempest CAX 2026 v1.2 (github.com/shupac800/tempest-cax-2026) is
+  built in, with David Shuman's permission (2026-11-21): `rom/cax2026.c`
+  (written by `tools/cax2026.py` from tempest.zip and his ten chips)
+  makes it from revision 3. 1458 bytes differ: 1154 are his and ship,
+  327 are Atari code CAX moved and are copied from the owner's ROMs.
+  The result is checked by its CRC (`have_cax`); `_scratch/bugs/caxcheck`
+  showed it byte for byte equal to his chips, from tempest.zip alone.
+- `core/patch.c` builds the program in memory: revision 3 or CAX 2026
+  (setting `program`, default CAX).
+  - Copy protection out of both: the four traps (ZQVAVG A591, ZQATLI
+    B563, ZQPOKS B7E1, ZQAT4C C900) defused where they act, with
+    instructions of the same cycles. Checked: `_scratch/bugs/same`
+    (rev 3 unpatched and patched, same inputs, 120 s: RAM, vector RAM and
+    cycles the same); `verify trap` (flags armed, level 25: unpatched
+    never reaches play, patched rev 3 and CAX play on).
+  - CAX's bugs (the owner's list): player 2's million of the start bonus
+    went to 0751 (`verify bonus`: unpatched P2 410000, patched 1410000;
+    rev 3 was always right, 898000); the straight-line well's line angles
+    held CAX's level colour table (BBFB, unpatched 3 1 4 0 5 2 5 0,
+    patched all 0; the table now at C8A6); levels 200-255 showed 1xx
+    (vector RAM 2FB0 now B6 or BA, the JSRL of 1 or 2), level 256 showed
+    0 (the counter now stops at 255).
+- Wells: the player chooses after START (main.c `MODE_CHOOSE`, only with
+  the Tubes chip): the game stands still at its choice of level (state 16
+  of a new game), the screen CHOOSE YOUR WELLS lists classic levels,
+  alternate 1 (classic 1-16 / Tubes 17-32), Tempest Tubes, alternate 2
+  (Tubes 1-16 / classic 17-32) with each one's best score; FIRE or
+  START takes it, after 20 s the one lit. Fire and start are kept from
+  the game until let go. Remembered in `wells`. `tp_machine` swaps the
+  896 well bytes at B97C the moment the program writes the level (009F)
+  or, in the choice of level, the cursor (0200). Checked with `verify
+  level` at levels 11, 17, 33 in all modes and through the game's own
+  level changes 16->17 and 32->33: the well built is the right set's.
+- High scores: a list for each kind of wells and program,
+  `save/highscores-{rev3,cax}-{classic,alternate1,tubes,alternate2}.txt`;
+  the chosen one is put into the program's table (filled up with the
+  program's own table as at power-on with an empty EAROM), the table
+  merged back into it once a second; the menu's `save/highscores.txt`
+  holds the list last played. The old single list becomes rev 3's
+  classic one. Checked with `_scratch/bugs/choosetest.c` (main.c
+  included, a robot game: chooser at the choice of level, Tubes in place,
+  a Tubes score kept out of the classic list and back with Tubes).
+  Not tried with a person at the controls: the chooser's screen has not
+  been looked at.
+- The choice of level went dark in CAX from level 18 on (owner): the
+  horizontal layout (`render/layout.c`) knew the choice by its five holes
+  in colour 6 and kept the picture dark until it saw them; CAX colours
+  the holes by the 16 levels (3 from level 17, purple later). Now the
+  holes count by their place and being text, whatever the colour (70 or
+  more of the 93 lines there). Checked with `_scratch/bugs/pick` (the
+  choice through the whole display path, horizontal): dark only the two
+  first frames as before, the choice shown up to level 112 and the play
+  after it, rev 3 as before.
+- The choice of level sometimes came smaller, then larger (owner, rev 3
+  and CAX alike): for about 0.4 s after it appeared the port's own sparks
+  of the screen before (`TP_FX_SUB`, fading) were still drawn, and the
+  layout took them for a playfield (width 3570 instead of 3914, then a
+  jump). In the choice's state with its holes there the choice's own
+  layout is used now, whatever else is drawn. Checked with `pick` (SIZE=1:
+  the width frame by frame): 3914 from the first lit frame on, rev 3, CAX
+  and the alternating wells.
+- High scores under CAX: seven digits (millions at 0726+3p) and the
+  level (0727+3p) kept when the same entry stood there (`histest`).
+- Known limits: in the alternating modes the choice of level shows all
+  its holes in the set of the level under the cursor; a 2-player game
+  is played in the wells player 1 chose; CAX is v1.2 as
+  built in (a newer one: rerun tools/cax2026.py); under CAX the 2-credit minimum is gone (L12:8 is the demo
+  player's no-death, the menu says so) and its self test is gone (CAX's
+  own choice).
+
 ## 0.1.37: the marquee in a higher resolution
 
 - The owner's new marquee (2172x548) as it is, not resized: the owner

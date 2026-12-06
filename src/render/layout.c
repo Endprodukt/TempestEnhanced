@@ -374,12 +374,16 @@ static int horizontal(const tp_config *cfg, const tp_line *in, int count, tp_lin
     if (attract) centre_below(in, count, below_dx);
 
     /* the choice of level, by its state or by what it shows: its five
-     * holes (colour 6, 16 lines each, between y 85 and 120) */
+     * holes (16 lines each, drawn as text, between y 85 and 120; with the
+     * numbers under them 93 lines there). Their colour is the level's:
+     * always 6 in revision 3's choice, by the 16 levels in CAX 2026's (3
+     * from level 17, purple later), so it does not count. */
     int select = rating, holes = 0;
     for (int i = 0; i < count; i++)
-        if (in[i].color == 6 && in[i].y0 > 85.0f && in[i].y0 < 120.0f && in[i].y1 > 85.0f && in[i].y1 < 120.0f) holes++;
-    if (!playfield && !select) select = holes >= 40;
-    if (rating && holes < 40) {
+        if (in[i].sub == TP_TEXT_SUB && in[i].y0 > 85.0f && in[i].y0 < 120.0f && in[i].y1 > 85.0f && in[i].y1 < 120.0f)
+            holes++;
+    if (!playfield && !select) select = holes >= 70;
+    if (rating && holes < 70) {
         /* the state is the choice's, the picture not yet (for some frames
          * after start the game still shows the screen before, in part): it
          * stays dark, not that screen in the choice's place */
@@ -425,10 +429,13 @@ static int horizontal(const tp_config *cfg, const tp_line *in, int count, tp_lin
         }
         return count;
     }
-    if (!playfield && select) {
+    if ((!playfield || rating) && select) {
         /* the choice of level: wide as the playfield is (a unit of x as long
          * as one of y), as large as the screen takes it, fixed (so it does
-         * not move); without the copyright at its top */
+         * not move); without the copyright at its top. In its state with its
+         * holes there it is the choice whatever else is drawn: the port's
+         * own sparks of the screen before (TP_FX_SUB, fading for some
+         * frames) took it for a playfield, smaller, then it grew. */
         float s_r = fminf((1.0f - 2.0f * MARGIN) / (RATE_Y1 - RATE_Y0),
                           (SCREEN_W - 2.0f * MARGIN) / ((RATE_X1 - RATE_X0) * PF_ASPECT_X));
         float cx = (RATE_X0 + RATE_X1) * 0.5f, cy = (RATE_Y0 + RATE_Y1) * 0.5f;

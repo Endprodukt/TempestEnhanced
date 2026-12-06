@@ -58,6 +58,14 @@ struct tp_machine {
     uint32_t    vg_starts;      /* writes to VGGO: a new picture */
     uint32_t    watchdog;
 
+    /* The wells in blocks of 16 levels (tp_machine_set_wells): the set in
+     * place is changed the moment the program writes the level (009F) or,
+     * while a player chooses the level, the cursor (0200). */
+    const uint8_t *wells[2];    /* classic, Tubes (TP_WELLS_SIZE bytes each); NULL: none */
+    int         wells_mode;     /* TP_WELLS_xxx (core/patch.h) */
+    int         wells_in;       /* the set in place (0 classic, 1 Tubes), -1: none yet */
+    uint16_t    level_table;    /* the choice of level: its table of levels (-1) by the cursor; 0: the cursor is the level (-1) */
+
     tp_read_fn  read_hook;      /* NULL: none. Called for every read of an I/O address */
     void       *read_user;
     tp_sound_fn sound_write;
@@ -68,6 +76,12 @@ void tp_machine_init(tp_machine *m);
 /* The ROMs as their places in the address space: 3000-3FFF and
  * 9000-DFFF (the latter mirrored at F000). */
 void tp_machine_set_rom(tp_machine *m, const uint8_t *vgrom3000, const uint8_t *prog9000);
+/* The wells of the program set with tp_machine_set_rom: classic and
+ * tubes (TP_WELLS_SIZE bytes each, kept by the caller; tubes may be NULL:
+ * classic only), the mode (TP_WELLS_xxx), and where the choice of level
+ * finds its levels (see level_table). Puts the right set in place now. */
+void tp_machine_set_wells(tp_machine *m, const uint8_t *classic, const uint8_t *tubes, int mode, uint16_t level_table);
+
 /* The vector generator's state PROM (136002-125): with it the halt bit
  * comes clock-exact (avg/avgsm.h); without, from a round's length. */
 void tp_machine_set_avg_prom(tp_machine *m, const uint8_t *prom);

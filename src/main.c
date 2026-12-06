@@ -21,6 +21,7 @@
 #include "avg/avg.h"
 #include "core/emu.h"
 #include "core/hiscore.h"
+#include "core/patch.h"
 #include "core/machine.h"
 #include "platform/app.h"
 #include "platform/audio.h"
@@ -65,7 +66,7 @@
 #define ST_INITIALS  0x12       /* initials are entered */
 #define ST_RATING    0x16       /* the player chooses the level */
 
-enum { MODE_GAME, MODE_MENU, MODE_SPIN_TEST, MODE_PATTERN };
+enum { MODE_GAME, MODE_MENU, MODE_SPIN_TEST, MODE_PATTERN, MODE_CHOOSE };
 
 static int rom_paths(int argc, char **argv, const tp_config *cfg, const char **paths)
 {
@@ -117,38 +118,6 @@ static void earom_save(tp_earom *e, const char *path)
     e->dirty = 0;
 }
 
-/* The port's own high score table (core/hiscore.h): the menu's file. Once
- * the program has set up its table after power-on, the file's best are
- * put back into it; from then on the program's table is merged into the
- * file's. Only while the game is played or in its attract mode (states 04
- * and 0A), never while initials are entered (the name is not complete). */
-static void hiscores_update(tp_machine *m)
-{
-    static tp_hiscore kept[TP_HISCORE_KEEP];
-    static int nkept = -1;                      /* -1: the file not read yet */
-    uint8_t state = m->mem[RAM_QSTATE];
-    if (state != ST_PLAY && state != ST_PAUSE) return;
-    tp_hiscore ram[TP_HISCORE_PLACES], merged[TP_HISCORE_KEEP];
-    memset(ram, 0, sizeof ram);
-    memset(merged, 0, sizeof merged);
-    int n = tp_hiscore_read(m->mem, ram);
-    if (n <= 0) return;
-    int first = nkept < 0;
-    if (first) nkept = tp_hiscore_load(vp_hiscore_path(), kept, TP_HISCORE_KEEP);
-    int nm = tp_hiscore_merge(kept, nkept, ram, n, merged, TP_HISCORE_KEEP);
-    if (first) tp_hiscore_put(m->mem, merged, nm);
-    int changed = nm != nkept;
-    for (int i = 0; !changed && i < nm; i++)
-        changed = merged[i].score != kept[i].score || strcmp(merged[i].name, kept[i].name) != 0;
-    if (!changed) return;
-    if (tp_hiscore_write(merged, nm, vp_hiscore_path()) != 0) {
-        fprintf(stderr, "tempest: cannot write %s\n", vp_hiscore_path());
-        return;
-    }
-    memcpy(kept, merged, sizeof merged);
-    nkept = nm;
-}
-
 /* The settings into the machine. */
 static void apply_settings(const tp_config *cfg, tp_machine *m, tp_sound *snd)
 {
@@ -164,6 +133,186 @@ static void apply_settings(const tp_config *cfg, tp_machine *m, tp_sound *snd)
 static void apply_pace(const tp_config *cfg, tp_emu *e)
 {
     if ((e->steady != 0) != (cfg->steady_frames != 0)) tp_emu_steady(e, cfg->steady_frames != 0);
+}
+
+/* --- the program: built from the ROMs and patched (core/patch.h) ----------------- */
+
+static uint8_t g_prog[0x5000], g_classic[TP_WELLS_SIZE];
+static int g_program = -1, g_wells = -1;    /* as built and running */
+
+/* What the settings ask for, as far as the ROMs have it. */
+static int want_program(const tp_config *cfg, const tp_romset *roms)
+{
+    return cfg->program == TP_PROG_CAX && roms->have_cax ? TP_PROG_CAX : TP_PROG_ORIGINAL;
+}
+
+static int want_wells(const tp_config *cfg, const tp_romset *roms)
+{
+    return roms->have_tubes && cfg->wells > 0 && cfg->wells < TP_WELLS_MODES ? cfg->wells : TP_WELLS_CLASSIC;
+}
+
+static void program_build(const tp_config *cfg, const tp_romset *roms, char *ea_path, size_t ea_size)
+{
+    g_program = tp_patch_build(g_prog, g_classic, roms, want_program(cfg, roms));
+    g_wells = want_wells(cfg, roms);
+    tp_hiscore_seven(g_program == TP_PROG_CAX);
+    /* each program its own EAROM (CAX 2026 keeps more in it) */
+    if (ea_path) snprintf(ea_path, ea_size, "%s/%s", vp_save_dir(), g_program == TP_PROG_CAX ? "earom-cax.bin" : "earom.bin");
+}
+
+/* The built program and its wells into a machine. */
+static void machine_load(tp_machine *m, const tp_romset *roms)
+{
+    tp_machine_set_rom(m, roms->vgrom, g_prog);
+    if (roms->have_avg_prom) tp_machine_set_avg_prom(m, roms->avg_prom);
+    /* the choice of level: revision 3 takes the levels from its table at
+     * 91FE, CAX 2026 the cursor as the level */
+    tp_machine_set_wells(m, g_classic, roms->have_tubes ? roms->tubes : NULL, g_wells,
+                         g_program == TP_PROG_CAX ? 0 : 0x91fe);
+}
+
+/* --- high scores: a list for each kind of wells (core/hiscore.h) ------------------ */
+
+/* Each kind of wells, and each program, has a list of its own, the best 10,
+ * in save/highscores-PROGRAM-WELLS.txt; the menu's file (save/highscores.txt,
+ * shown in its hint bar) holds the list of the wells last played. The list
+ * of the wells chosen is put into the program's table (filled up with the
+ * program's own first table, as it is at power-on with an empty EAROM);
+ * from then on that table is merged into it once a second, only while the
+ * game is played or in its attract mode (states 04 and 0A), never while
+ * initials are entered. */
+static const char *const WELLS_KEY[TP_WELLS_MODES] = { "classic", "alternate1", "tubes", "alternate2" };
+static tp_hiscore g_hs[TP_WELLS_MODES][TP_HISCORE_KEEP];
+static int g_hs_n[TP_WELLS_MODES];
+static int g_hs_loaded = -1;                /* the program whose lists are loaded, -1: none */
+static int g_hs_mode;                       /* the list in the program's table */
+static int g_hs_put = 1;                    /* that list is still to be put into the program's table */
+static tp_hiscore g_factory[TP_HISCORE_PLACES];
+static int g_nfactory;
+
+static void hs_path(char *buf, size_t size, int mode)
+{
+    snprintf(buf, size, "%s/highscores-%s-%s.txt", vp_save_dir(), g_program == TP_PROG_CAX ? "cax" : "rev3",
+             WELLS_KEY[mode]);
+}
+
+static void hs_store(int mode)
+{
+    char path[1200];
+    hs_path(path, sizeof path, mode);
+    if (tp_hiscore_write(g_hs[mode], g_hs_n[mode], path) != 0) fprintf(stderr, "tempest: cannot write %s\n", path);
+    if (tp_hiscore_write(g_hs[mode], g_hs_n[mode], vp_hiscore_path()) != 0)
+        fprintf(stderr, "tempest: cannot write %s\n", vp_hiscore_path());
+}
+
+static void hs_load(void)
+{
+    if (g_hs_loaded == g_program) return;
+    for (int k = 0; k < TP_WELLS_MODES; k++) {
+        char path[1200];
+        hs_path(path, sizeof path, k);
+        g_hs_n[k] = tp_hiscore_load(path, g_hs[k], TP_HISCORE_KEEP);
+        /* (before 0.1.38 there was one list, revision 3's: the menu's file) */
+        if (!g_hs_n[k] && g_program == TP_PROG_ORIGINAL && k == TP_WELLS_CLASSIC) {
+            g_hs_n[k] = tp_hiscore_load(vp_hiscore_path(), g_hs[k], TP_HISCORE_KEEP);
+            if (g_hs_n[k] && tp_hiscore_write(g_hs[k], g_hs_n[k], path) != 0)
+                fprintf(stderr, "tempest: cannot write %s\n", path);
+        }
+    }
+    g_hs_loaded = g_program;
+}
+
+/* The program's table as a machine with an empty EAROM has it. */
+static void hs_factory(const tp_romset *roms)
+{
+    static tp_machine fm;
+    static tp_emu fe;
+    tp_machine_init(&fm);
+    machine_load(&fm, roms);
+    tp_emu_init(&fe, &fm);
+    tp_emu_run(&fe, (uint64_t)(2.0 * TP_CPU_HZ));
+    g_nfactory = 0;
+    for (int i = 0; i < 30 && (g_nfactory = tp_hiscore_read(fm.mem, g_factory)) <= 0; i++)
+        tp_emu_run(&fe, (uint64_t)(0.1 * TP_CPU_HZ));
+    if (g_nfactory < 0) g_nfactory = 0;
+}
+
+/* The list of g_hs_mode into the program's table. */
+static void hs_give(tp_machine *m)
+{
+    tp_hiscore merged[TP_HISCORE_PLACES];
+    int nm = tp_hiscore_merge(g_hs[g_hs_mode], g_hs_n[g_hs_mode], g_factory, g_nfactory, merged, TP_HISCORE_PLACES);
+    tp_hiscore_put(m->mem, merged, nm);
+    g_hs_put = 0;
+}
+
+/* The program's table into the list of g_hs_mode; saved if it changed. */
+static void hs_take(const tp_machine *m)
+{
+    tp_hiscore ram[TP_HISCORE_PLACES], merged[TP_HISCORE_KEEP];
+    memset(ram, 0, sizeof ram);
+    memset(merged, 0, sizeof merged);
+    int n = tp_hiscore_read(m->mem, ram);
+    if (n <= 0) return;
+    tp_hiscore *kept = g_hs[g_hs_mode];
+    int nkept = g_hs_n[g_hs_mode];
+    int nm = tp_hiscore_merge(kept, nkept, ram, n, merged, TP_HISCORE_KEEP);
+    int changed = nm != nkept;
+    for (int i = 0; !changed && i < nm; i++)
+        changed = merged[i].score != kept[i].score || strcmp(merged[i].name, kept[i].name) != 0;
+    if (!changed) return;
+    memcpy(kept, merged, sizeof merged);
+    g_hs_n[g_hs_mode] = nm;
+    hs_store(g_hs_mode);
+}
+
+static void hiscores_update(tp_machine *m)
+{
+    uint8_t state = m->mem[RAM_QSTATE];
+    if (state != ST_PLAY && state != ST_PAUSE) return;
+    tp_hiscore ram[TP_HISCORE_PLACES];
+    if (tp_hiscore_read(m->mem, ram) <= 0) return;      /* (the program has not set up its table yet) */
+    hs_load();
+    if (g_hs_put) hs_give(m);
+    else hs_take(m);
+}
+
+/* The wells chosen for a game: their list into the program's table (the
+ * table as it was into the list played before). */
+static void hiscores_switch(tp_machine *m, int mode)
+{
+    tp_hiscore ram[TP_HISCORE_PLACES];
+    hs_load();
+    int valid = tp_hiscore_read(m->mem, ram) > 0;
+    if (valid && !g_hs_put) hs_take(m);
+    g_hs_mode = mode;
+    if (valid) hs_give(m);
+    else g_hs_put = 1;
+    if (g_hs_n[mode] > 0 && tp_hiscore_write(g_hs[mode], g_hs_n[mode], vp_hiscore_path()) != 0)
+        fprintf(stderr, "tempest: cannot write %s\n", vp_hiscore_path());
+}
+
+/* Another program: the board switched off and on again with it (the EAROM
+ * of the one before saved, the new one's loaded). */
+static void power_cycle(tp_machine *m, tp_emu *e, const tp_romset *roms, const tp_config *cfg, tp_sound *snd,
+                        char *ea_path, size_t ea_size)
+{
+    if (m->earom.dirty) earom_save(&m->earom, ea_path);
+    program_build(cfg, roms, ea_path, ea_size);
+    tp_sound_fn sound_write = m->sound_write;
+    void *sound_user = m->sound_user;
+    tp_machine_init(m);
+    machine_load(m, roms);
+    earom_load(&m->earom, ea_path);
+    m->sound_write = sound_write;
+    m->sound_user = sound_user;
+    int steady = e->steady;
+    tp_emu_init(e, m);
+    if (steady) tp_emu_steady(e, 1);
+    apply_settings(cfg, m, snd);
+    hs_factory(roms);
+    g_hs_mode = g_wells;
+    g_hs_put = 1;
 }
 
 /* --- running the game ----------------------------------------------------------- */
@@ -210,8 +359,7 @@ static int spin_test_prepare(spin_test *t, const tp_romset *roms, const tp_confi
 {
     tp_machine *m = &t->m;
     tp_machine_init(m);
-    tp_machine_set_rom(m, roms->vgrom, roms->prog);
-    if (roms->have_avg_prom) tp_machine_set_avg_prom(m, roms->avg_prom);
+    machine_load(m, roms);
     apply_settings(cfg, m, NULL);
     m->in.dsw1 = 0x00;                  /* (whatever the owner's coinage: one coin, one play) */
     tp_emu_init(&t->e, m);
@@ -272,6 +420,50 @@ static void pattern_line(vp_dvg *d, int x0, int y0, int x1, int y1)
 {
     vp_moveto(d, x0, y0);
     vp_lineto(d, x1, y1);
+}
+
+/* --- the choice of wells after START -------------------------------------------- */
+
+#define CHOOSE_TIME_S 20.0      /* then the one chosen is taken */
+
+static const char *const CHOICE_NAME[TP_WELLS_MODES] = { "CLASSIC LEVELS", "ALTERNATE 1", "TEMPEST TUBES", "ALTERNATE 2" };
+static const char *const CHOICE_TEXT[TP_WELLS_MODES] = {
+    "ATARI'S 16 WELLS", "CLASSIC 1-16  TUBES 17-32  AND SO ON", "DUNCAN BROWN'S 16 WELLS",
+    "TUBES 1-16  CLASSIC 17-32  AND SO ON",
+};
+
+/* The four kinds of wells, the chosen one lit, each with its best score. */
+static void draw_choice(vp_dvg *d, int chosen, double left_s)
+{
+    tp_menu_text(d, "CHOOSE YOUR WELLS", 3500, 120, 1);
+    for (int k = 0; k < TP_WELLS_MODES; k++) {
+        float y = 2800.0f - 620.0f * (float)k;
+        int lit = k == chosen;
+        vp_text_font(VP_FONT_ASTEROIDS);
+        if (lit) {
+            vp_color(d, 255, 255, 255);
+            vp_moveto(d, 700, (int)y + 85);
+            vp_lineto(d, 820, (int)y + 45);
+            vp_lineto(d, 700, (int)y + 5);
+            vp_moveto(d, 3396, (int)y + 85);
+            vp_lineto(d, 3276, (int)y + 45);
+            vp_lineto(d, 3396, (int)y + 5);
+            vp_color(d, 255, 220, 60);
+        } else {
+            vp_color(d, 60, 200, 90);
+        }
+        vp_text(d, CHOICE_NAME[k], 2048, y, lit ? 100.0f : 85.0f, VP_TEXT_CENTER);
+        vp_color(d, lit ? 80 : 60, lit ? 220 : 140, 255);
+        vp_text(d, CHOICE_TEXT[k], 2048, y - 150.0f, 50.0f, VP_TEXT_CENTER);
+        char best[64];
+        if (g_hs_n[k] > 0) snprintf(best, sizeof best, "HIGH SCORE  %ld  %.3s", g_hs[k][0].score, g_hs[k][0].name);
+        else snprintf(best, sizeof best, "NO HIGH SCORE YET");
+        vp_color(d, 150, 160, 255);
+        vp_text(d, best, 2048, y - 250.0f, 45.0f, VP_TEXT_CENTER);
+    }
+    char line[64];
+    snprintf(line, sizeof line, "SPINNER CHOOSE   FIRE OR START PLAY   %d", (int)(left_s + 0.99));
+    tp_menu_text(d, line, 300, 55, 0);
 }
 
 static void draw_pattern(vp_dvg *d, const tp_config *cfg)
@@ -393,19 +585,25 @@ int main(int argc, char **argv)
     static tp_avg_list pic;
 
     char ea_path[1024];
-    snprintf(ea_path, sizeof ea_path, "%s/earom.bin", vp_save_dir());
+    program_build(&cfg, &roms, ea_path, sizeof ea_path);
+    static const char *const WELLS_NAME[TP_WELLS_MODES] = { "classic", "classic 1-16, Tubes 17-32", "Tubes",
+                                                            "Tubes 1-16, classic 17-32" };
+    printf("tempest: %s, wells %s%s%s\n", g_program == TP_PROG_CAX ? "Tempest CAX 2026" : "revision 3",
+           WELLS_NAME[g_wells], roms.have_cax ? "" : " (CAX 2026 could not be made)", roms.have_tubes ? "" : " (Tempest Tubes could not be made)");
 
     tp_machine_init(&m);
-    tp_machine_set_rom(&m, roms.vgrom, roms.prog);
-    if (roms.have_avg_prom) tp_machine_set_avg_prom(&m, roms.avg_prom);
+    machine_load(&m, &roms);
     earom_load(&m.earom, ea_path);
     tp_emu_init(&emu, &m);
+    hs_factory(&roms);
+    g_hs_mode = g_wells;
     tp_frames_init(&frames);
     tp_nextlevel_init(&nextlevel);
     tp_enhance_init(&fx);
     tp_logo_init(&logo);
     tp_controls_init(&ctl, &cfg);
     menu.capture = -1;
+    menu.have_cax = roms.have_cax;
 
     int have_sound = 0;
     if (!tp_flag(argc, argv, "--nosound")) {
@@ -422,6 +620,11 @@ int main(int argc, char **argv)
     double sens_repeat_at = 0.0;
     double title_since = -1.0;      /* when the attract mode's title was complete, -1: it is not */
     int sens_dir = 0;
+    /* the choice of wells: due once a game has started, made when it comes to
+     * the choice of level (only with Tempest Tubes' chip there) */
+    int was_game = 0, choose_due = 0, choice = 0, choice_x = 0, choice_y = 0, choice_fire = 1;
+    int hold_buttons = 0;           /* fire and start kept from the game until let go (after the choice) */
+    double choose_since = 0.0;
 
     while (!app.quit) {
         double dt;
@@ -437,6 +640,12 @@ int main(int argc, char **argv)
                 app.hold_cancel = 1;                /* Esc goes back in the menu, it does not end */
             } else {
                 tp_config_save(&cfg, cfg_path);     /* the menu's key again: save, back to the game */
+                if (want_program(&cfg, &roms) != g_program) {
+                    power_cycle(&m, &emu, &roms, &cfg, &snd, ea_path, sizeof ea_path);
+                    tp_nextlevel_free(&nextlevel);
+                    tp_nextlevel_init(&nextlevel);
+                    still_ready = 0;
+                }
                 mode = MODE_GAME;
                 menu.open = 0;
                 app.hold_cancel = 0;
@@ -446,13 +655,31 @@ int main(int argc, char **argv)
         tp_app_begin_frame(&app);
         switch (mode) {
         case MODE_GAME:
-            m.in.fire[0] = (uint8_t)ctl.fire;
+            if (hold_buttons && !ctl.fire && !ctl.start1 && !ctl.start2) hold_buttons = 0;
+            m.in.fire[0] = (uint8_t)(ctl.fire && !hold_buttons);
             m.in.zap[0] = (uint8_t)ctl.zap;
-            m.in.start1 = (uint8_t)ctl.start1;
-            m.in.start2 = (uint8_t)ctl.start2;
+            m.in.start1 = (uint8_t)(ctl.start1 && !hold_buttons);
+            m.in.start2 = (uint8_t)(ctl.start2 && !hold_buttons);
             run_game(&m, &emu, &snd, have_sound, &frames, cfg.smooth, &spin_pos, ctl.spin, ctl.coin_left,
                      dt * TP_CPU_HZ);
             tp_frames_picture(&frames, m.cycle, cfg.smooth, &pic);
+            {
+                int in_game = (m.mem[RAM_QSTATUS] & ST_GAME) != 0;
+                if (in_game && !was_game) choose_due = roms.have_tubes;
+                if (!in_game) choose_due = 0;
+                was_game = in_game;
+                if (choose_due && m.mem[RAM_QSTATE] == ST_RATING) {
+                    /* the game stands still meanwhile: its choice of level waits */
+                    choose_due = 0;
+                    hs_load();
+                    choice = g_wells;
+                    choice_x = ctl.nav.x;
+                    choice_y = ctl.nav.y;
+                    choice_fire = 1;
+                    choose_since = clock;
+                    mode = MODE_CHOOSE;
+                }
+            }
             /* the START lamps as the game sets them (60E0: D1 player 1, D0
              * player 2, lit when clear) */
             vp_lamps_set(((m.leds & 0x02) ? 0u : (unsigned)VP_LAMP_START1) |
@@ -491,6 +718,12 @@ int main(int argc, char **argv)
                 break;
             case TP_MENU_CLOSE:
                 tp_config_save(&cfg, cfg_path);
+                if (want_program(&cfg, &roms) != g_program) {
+                    power_cycle(&m, &emu, &roms, &cfg, &snd, ea_path, sizeof ea_path);
+                    tp_nextlevel_free(&nextlevel);
+                    tp_nextlevel_init(&nextlevel);
+                    still_ready = 0;
+                }
                 mode = MODE_GAME;
                 menu.open = 0;
                 app.hold_cancel = 0;
@@ -539,6 +772,34 @@ int main(int argc, char **argv)
             snprintf(line, sizeof line, "SENSITIVITY %.1f", cfg.spin_sens);
             tp_menu_text(app.dvg, line, 260, 62, 1);
             tp_menu_text(app.dvg, "LEFT RIGHT SENSITIVITY   FIRE FROM 0   ZAP OR ESC BACK", 140, 52, 0);
+            break;
+        }
+        case MODE_CHOOSE: {
+            int d = ctl.nav.spin;
+            if (ctl.nav.x != choice_x) d += ctl.nav.x;
+            if (ctl.nav.y != choice_y) d += ctl.nav.y;
+            choice_x = ctl.nav.x;
+            choice_y = ctl.nav.y;
+            choice += d;
+            if (choice < 0) choice = 0;
+            if (choice > TP_WELLS_MODES - 1) choice = TP_WELLS_MODES - 1;
+            int fire = ctl.fire && !choice_fire;
+            choice_fire = ctl.fire;
+            double left = CHOOSE_TIME_S - (clock - choose_since);
+            int take = clock - choose_since > 0.4 && (fire || ctl.nav.fire);
+            if (take || left <= 0.0) {
+                if (choice != g_wells) {
+                    g_wells = choice;
+                    cfg.wells = choice;
+                    tp_config_save(&cfg, cfg_path);
+                }
+                tp_machine_set_wells(&m, g_classic, roms.tubes, g_wells, g_program == TP_PROG_CAX ? 0 : 0x91fe);
+                hiscores_switch(&m, g_wells);
+                /* (fire or start is still down: the game is not to take it as its choice of level) */
+                hold_buttons = 1;
+                mode = MODE_GAME;
+            }
+            draw_choice(app.dvg, choice, left > 0.0 ? left : 0.0);
             break;
         }
         default:

@@ -1,6 +1,7 @@
 /* menu.c - see menu.h. */
 #include "platform/menu.h"
 #include "platform/vpbind.h"
+#include "core/patch.h"
 
 #include <SDL.h>
 
@@ -14,7 +15,7 @@ enum {
     L_MENU_HOLD, L_DEFAULTS,
     L_SENS, L_SPIN_TEST,
     L_ORIENT, L_SMOOTH, L_STEADY, L_BOARD_HZ, L_SIZE, L_WIDTH, L_HEIGHT, L_POS_X, L_POS_Y, L_FLIP_X, L_FLIP_Y, L_BRIGHT, L_PATTERN,
-    L_FX_ALL_ON, L_FX_ALL_OFF,
+    L_FX_ALL_ON, L_FX_ALL_OFF, L_PROGRAM,
     L_FX0,                      /* + TP_FX_xxx: an enhancement on or off */
     L_DIP0 = L_FX0 + TP_FX_COUNT,   /* + D_xxx: an option switch */
     L_BIND0 = L_DIP0 + 16,      /* + TP_ACT_xxx */
@@ -119,6 +120,7 @@ static int page_lines(int page, uint8_t *out)
         ADD(L_GAP); ADD(L_FX_ALL_ON); ADD(L_FX_ALL_OFF); ADD(L_GAP); ADD(L_BACK);
         break;
     case P_GAME:
+        ADD(L_PROGRAM); ADD(L_GAP);
         for (int d = D_LIVES; d <= D_MIN; d++) ADD(L_DIP0 + d);
         ADD(L_GAP);
         for (int d = D_COINAGE; d <= D_CABINET; d++) ADD(L_DIP0 + d);
@@ -295,6 +297,7 @@ int tp_menu_update(tp_menu *u, tp_config *cfg, tp_controls *ctl, vp_input *in, d
         if (!fire) break;
         for (int f = 0; f < TP_FX_COUNT; f++) cfg->fx[f] = line == L_FX_ALL_ON;
         return TP_MENU_CHANGED;
+    case L_PROGRAM:       cfg->program = !cfg->program; return TP_MENU_CHANGED;
     case L_BACK:          if (fire) u->page = P_MAIN; break;
     case L_EXIT:          if (fire) return TP_MENU_CLOSE; break;
     case L_VOLUME:        cfg->volume = stepf(cfg->volume, d, 0.1f, 0.0f, 1.0f); return TP_MENU_CHANGED;
@@ -376,6 +379,17 @@ static void describe(int line, const tp_menu *u, const tp_config *cfg, const cha
         const dip *p = &DIPS[line - L_DIP0];
         *label = p->label;
         snprintf(value, size, "%s", p->name[dip_index(cfg, p)]);
+        if (line == L_DIP0 + D_MIN && cfg->program == TP_PROG_CAX && u->have_cax) {
+            /* CAX 2026 uses L12:8 for the attract mode's player, not for the minimum */
+            *label = "DEMO PLAYER";
+            snprintf(value, size, "%s", (cfg->dsw2 & 0x01) ? "CAN DIE" : "NEVER DIES");
+        }
+        return;
+    }
+    if (line == L_PROGRAM) {
+        *label = "PROGRAM";
+        snprintf(value, size, "%s%s", cfg->program == TP_PROG_CAX ? "CAX 2026 PURPLE LEVELS" : "ATARI REVISION 3",
+                 cfg->program == TP_PROG_CAX && !u->have_cax ? "  ROMS MISSING" : "");
         return;
     }
     switch (line) {

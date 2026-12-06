@@ -11,17 +11,30 @@
  * looked for on (its PROM gives the vector generator's exact timing).
  *
  * Files are matched by CRC32, so names and zip layout do not matter.
+ *
+ * Tempest CAX 2026 v1.2 (purple levels, seven digits), the other program
+ * the game can run, and Tempest Tubes' wells need no chips of their own:
+ * rom/cax2026.c and rom/tubes.c make them from revision 3.
  */
 #ifndef TP_ROMSET_H
 #define TP_ROMSET_H
 
 #include <stdint.h>
 
+/* The wells' data in the program (K1, 136002-118): x, z, the line angles
+ * and the flags of the 16 shapes; Tempest Tubes changes only these bytes. */
+#define TP_WELLS_ADDR   0xb97c
+#define TP_WELLS_SIZE   896
+
 typedef struct tp_romset {
     uint8_t  vgrom[0x1000];     /* 3000-3FFF */
     uint8_t  prog[0x5000];      /* 9000-DFFF */
     uint8_t  avg_prom[0x100];   /* the vector generator's state PROM: its exact timing (optional) */
     int      have_avg_prom;
+    uint8_t  tubes[TP_WELLS_SIZE];  /* Tempest Tubes' wells, as they stand at TP_WELLS_ADDR */
+    int      have_tubes;
+    uint8_t  cax[0x5000];       /* Tempest CAX 2026's program, 9000-DFFF (rom/cax2026.h) */
+    int      have_cax;
     uint32_t found;             /* bit per entry of the ROM table */
 } tp_romset;
 

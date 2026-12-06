@@ -28,11 +28,14 @@ add_library(tpcore STATIC
     src/core/earom.c
     src/core/hiscore.c
     src/core/pokeyio.c
+    src/core/patch.c
     src/cpu/m6502.c
     src/mbox/mathbox.c
     src/avg/avg.c
     src/avg/avgsm.c
     src/rom/romset.c
+    src/rom/cax2026.c
+    src/rom/tubes.c
     src/capture/capture.c
     src/sound/pokey.c
     src/sound/sound.c

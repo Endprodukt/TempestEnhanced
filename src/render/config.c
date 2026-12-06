@@ -21,6 +21,8 @@ void tp_config_defaults(tp_config *c)
     c->dsw2 = 0x00;
     c->difficulty = 3;
     c->rating = 1;
+    c->program = 1;
+    c->wells = 0;
     c->spin_sens = 6.0f;
     c->key_speed = 8.0f;
     for (int i = 0; i < TP_ACT_COUNT; i++) snprintf(c->bind[i], TP_BIND_SIZE, "auto");
@@ -110,7 +112,7 @@ static int set(tp_config *c, const char *key, const char *val)
         { "smooth", &c->smooth }, { "steady_frames", &c->steady_frames },
         { "pos_x", &c->pos_x }, { "pos_y", &c->pos_y },
         { "flip_x", &c->flip_x }, { "flip_y", &c->flip_y }, { "difficulty", &c->difficulty },
-        { "rating", &c->rating }, { "cocktail", &c->cocktail },
+        { "rating", &c->rating }, { "cocktail", &c->cocktail }, { "program", &c->program }, { "wells", &c->wells },
         { "spin_reverse", &c->spin_reverse }, { "menu_hold", &c->menu_hold },
     };
     for (unsigned i = 0; i < sizeof floats / sizeof floats[0]; i++)
@@ -169,6 +171,7 @@ int tp_config_save(const tp_config *c, const char *path)
     fprintf(f, "brightness = %.2f\ngamma = %.2f\nboard_hz = %.0f\n", c->brightness, c->gamma, c->board_hz);
     fprintf(f, "dsw1 = %02X\ndsw2 = %02X\ndifficulty = %d\nrating = %d\ncocktail = %d\n",
             c->dsw1, c->dsw2, c->difficulty, c->rating, c->cocktail);
+    fprintf(f, "program = %d\nwells = %d\n", c->program, c->wells);
     fprintf(f, "spin_sens = %.2f\nspin_reverse = %d\nkey_speed = %.1f\n",
             c->spin_sens, c->spin_reverse, c->key_speed);
     for (int i = 0; i < TP_ACT_COUNT; i++) fprintf(f, "bind_%s = %s\n", ACTION_NAME[i], c->bind[i]);

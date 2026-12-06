@@ -56,6 +56,8 @@ typedef struct tp_config {
     int     difficulty;         /* POKEY 2 D0-D1 (MAME: 2 easy, 3 medium1, 0 medium2, 1 hard) */
     int     rating;             /* 1: levels 1, 3, 5, 7, 9; 0: tied to the high score */
     int     cocktail;
+    int     program;            /* TP_PROG_xxx (core/patch.h): 1 CAX 2026 (made from revision 3) */
+    int     wells;              /* TP_WELLS_xxx: classic, Tubes, or both in blocks of 16 levels */
 
     /* --- the spinner --- */
     float spin_sens;            /* percent: game counts per spinner count * 100 (MAME's sensitivity) */

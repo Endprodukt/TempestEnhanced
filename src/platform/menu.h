@@ -17,7 +17,9 @@
  *   PICTURE        vertical or horizontal, smooth motion, size, place,
  *                  mirroring, brightness, a test pattern; a still picture
  *                  of level 1 behind it shows every change
- *   GAME SETTINGS  the cabinet's option switches by what they mean
+ *   GAME SETTINGS  the program (revision 3 or CAX 2026), the cabinet's
+ *                  option switches by what they mean (the wells are the
+ *                  player's choice after START, main.c)
  *   volume, the high scores back to none
  *
  *   up / down or the spinner   choose a line
@@ -56,6 +58,7 @@ typedef struct tp_menu {
     int    confirm;         /* fire once more resets the high scores */
     int    dir_x, dir_y;
     double repeat_at;
+    int    have_cax;        /* the CAX 2026 chips were found (set by the caller) */
 } tp_menu;
 
 void tp_menu_open(tp_menu *u);

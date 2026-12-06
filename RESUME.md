@@ -80,3 +80,35 @@
   `SHOTS=",f1,f2,"`, `TRACE=1`).
 - The next level run ahead: `render/nextlevel.c` (`tp_layout_aim`).
 - Next: look at the latest version on the cabinet (STATUS.md).
+
+## CAX 2026, Tempest Tubes, the protection (0.1.38, see STATUS.md)
+
+- The program is built in memory by `core/patch.c` (never the files);
+  every patch checks the bytes it replaces and CAX falls back to rev 3
+  if one does not match. CAX's free ROM still unused: C8C6-C8D1,
+  DD3E-DD40, DA81-DA8A, AA7C-AA8F, AABA-AAC9.
+- The well swap is in `tp_wr8` (009F, 0200, 0000 written) and only in
+  the alternating modes; a test that pokes the level must use `tp_wr8`.
+- The wells chooser (`MODE_CHOOSE`) and the high score lists per wells
+  (`hs_*`, `hiscores_switch`) are in main.c; `_scratch/bugs/choosetest.c`
+  includes main.c (`#define main`) to run them without a window (link
+  line: as the `tempest` target, plus `-lstdc++`; run it in a folder of
+  its own, it writes `save/`).
+- Test programs (in `_scratch/bugs`, ignored by git; build with
+  `gcc -I src ... build/pc/libtpcore.a build/pc/libminiz.a`):
+  `verify bonus|level|trap PROGRAM [LEVEL WELLS]` (RAW=1: CAX or rev 3
+  unpatched, NEXT=1: the game goes on to the next level itself),
+  `pick PROGRAM IDX WELLS` (the choice of level through the whole display
+  path; SIZE=1 its width frame by frame, HOLES=1 what the layout sees),
+  `same` (rev 3 patched against unpatched), `histest`, `caxcheck` (CAX
+  and Tubes' wells made from revision 3 alone against Shuman's chips and
+  tube-118.k1; R3=DIR for a folder holding only rev 3). The CAX clone is
+  in `_scratch/cax`, the Tubes chip in `F:/Tempest Enhanced/_scratch/tubes`.
+- CAX and Tubes are built in (`rom/cax2026.c`, `rom/tubes.c`, with
+  permission), both made from revision 3 at start-up: a new CAX version
+  means rerunning `tools/cax2026.py TEMPEST_ZIP CAX_DIR >
+  src/rom/cax2026.c` and the checks in patch.c (their "before" bytes);
+  `tools/tubes.py TEMPEST_ZIP > src/rom/tubes.c` writes Tubes'.
+- Left to do: look at the chooser's screen (vertical and horizontal),
+  package 0.1.38 (the cabinet's `roms/` needs nothing new), play it on
+  the tube, release.

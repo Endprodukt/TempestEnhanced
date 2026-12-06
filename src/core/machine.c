@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include "core/patch.h"
 
 #include "avg/avg.h"
 
@@ -38,6 +39,38 @@ void tp_machine_set_rom(tp_machine *m, const uint8_t *vgrom3000, const uint8_t *
     memcpy(m->mem + TP_ROM_LO, prog9000, 0x5000);
     memcpy(m->mem + TP_ROM_MIRROR, prog9000 + 0x4000, 0x1000);
     m->have_rom = 1;
+}
+
+/* The level the wells are for (level - 1): while a player chooses, the
+ * one under the cursor; else the one played (CURWAV). */
+static void wells_update(tp_machine *m)
+{
+    int level = m->mem[0x009f];
+    if (m->mem[0x0000] == 0x16 && (m->mem[0x0005] & 0x80)) {
+        int c = m->mem[0x0200];
+        level = m->level_table ? m->mem[(uint16_t)(m->level_table + c)] : c;
+    }
+    int set;
+    switch (m->wells_mode) {
+    case TP_WELLS_CLASSIC_FIRST: set = (level / 16) & 1; break;
+    case TP_WELLS_TUBES:         set = 1; break;
+    case TP_WELLS_TUBES_FIRST:   set = !((level / 16) & 1); break;
+    default:                     set = 0; break;
+    }
+    if (!m->wells[1]) set = 0;
+    if (set == m->wells_in || !m->wells[set]) return;
+    memcpy(m->mem + TP_WELLS_ADDR, m->wells[set], TP_WELLS_SIZE);
+    m->wells_in = set;
+}
+
+void tp_machine_set_wells(tp_machine *m, const uint8_t *classic, const uint8_t *tubes, int mode, uint16_t level_table)
+{
+    m->wells[0] = classic;
+    m->wells[1] = tubes;
+    m->wells_mode = mode;
+    m->level_table = level_table;
+    m->wells_in = -1;
+    wells_update(m);
 }
 
 /* The switches as the pots see them. A pot reads "done" at once (0) when
@@ -134,7 +167,13 @@ uint8_t tp_rd8(tp_machine *m, uint16_t a)
 
 void tp_wr8(tp_machine *m, uint16_t a, uint8_t v)
 {
-    if (a <= TP_RAM_END) { m->mem[a] = v; return; }
+    if (a <= TP_RAM_END) {
+        m->mem[a] = v;
+        if ((a == 0x009f || a == 0x0200 || a == 0x0000) && (m->wells_mode == TP_WELLS_CLASSIC_FIRST ||
+                                                          m->wells_mode == TP_WELLS_TUBES_FIRST))
+            wells_update(m);
+        return;
+    }
     if (a >= TP_VGRAM && a < TP_VGROM) {
         /* the generator's batches due by now read vector RAM as it was */
         if (m->vg.have_prom) tp_avgsm_advance(&m->vg, m->mem, vg_time(m));
