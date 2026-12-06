@@ -110,6 +110,7 @@
   src/rom/cax2026.c` and the checks in patch.c (their "before" bytes);
   `tools/tubes.py TEMPEST_ZIP > src/rom/tubes.c` writes Tubes'.
 - 0.1.38 is released (GitHub `v0.1.38`, Drive `games`, 2026-12-06).
-  Left to do: install it on the cabinet with `tools/deploy.sh` (check that
-  no one else is using it first; `roms/` needs nothing new), play it on
-  the tube, look at the chooser's screen (vertical and horizontal).
+  Not on the cabinet, by the owner's wish (2026-12-06): install it there
+  (`tools/deploy.sh`, after checking no one else is using it; `roms/`
+  needs nothing new) only when the owner asks. Left to do: look at the
+  chooser's screen (vertical and horizontal).
