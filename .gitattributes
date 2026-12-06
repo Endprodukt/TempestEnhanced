@@ -1,0 +1,5 @@
+# What goes to the cabinet (Linux) keeps LF line endings, whatever
+# core.autocrlf says: a CR after #!/bin/sh stops run.sh from running.
+package/*.sh  text eol=lf
+package/*.ini text eol=lf
+*.sh          text eol=lf

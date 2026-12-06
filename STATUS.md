@@ -11,9 +11,17 @@
   (`pi@192.168.0.122:/persistent/games/tpenhanced`), Pi binary md5
   `5a05142f9b771f76c056fe43c863aa58` (as 0.1.36), VectorPie SDK 0.9.0.
 - Released: 0.1.38, `build/vpk/tpenhanced-0.1.38.vpk` (md5
-  `cae05dedbf319903601119e5ac13e0be`, Pi binary md5 `d0383f4b3096983664d42161c9493e22`), commit 0eb30c1 on `main`, GitHub release
-  `v0.1.38` and the Drive folder `games` (2026-12-06). Not on the cabinet
-  yet, not played on the tube. Before: 0.1.37 (`build/vpk/tpenhanced-0.1.37.vpk`, md5
+  `5cc523bbd3fa58115e530dd019be3cbe`, Pi binary md5
+  `d0383f4b3096983664d42161c9493e22`), GitHub release `v0.1.38` and the
+  Drive folder `games` (2026-12-06). Installed and running on the cabinet
+  (2026-12-06 12:36, CAX 2026 from the cabinet's own ROMs, 50 fps); not
+  yet played on the tube.
+- The first 0.1.38 package (md5 `cae05dedbf319903601119e5ac13e0be`) had
+  `run.sh` and the ini files with CRLF line endings (Git's system-wide
+  `core.autocrlf=true` in this worktree): `#!/bin/sh` with a CR does not
+  run, the cabinet could not start the game. Replaced the same day on
+  GitHub (`--clobber`) and in Drive (version 2); `.gitattributes` now
+  keeps `package/*.sh`, `package/*.ini` and `*.sh` LF. Before: 0.1.37 (`build/vpk/tpenhanced-0.1.37.vpk`, md5
   `80766c33fa813cd2980953a33eccec04`, GitHub release `v0.1.37`,
   2026-11-10; not in the Drive folder), 0.1.36 (GitHub
   `v0.1.36`), 0.1.35 (GitHub `v0.1.35`
@@ -27,8 +35,8 @@
 
 ## 0.1.38: CAX 2026, Tempest Tubes, the copy protection out (released 2026-12-06, not yet on the cabinet)
 
-- Released (GitHub `v0.1.38`, Drive folder `games`); not installed on the
-  cabinet, not played on the tube, the chooser's screen not yet seen by
+- Released (GitHub `v0.1.38`, Drive folder `games`) and installed on the
+  cabinet; not played on the tube, the chooser's screen not yet seen by
   the owner after the last fixes.
 - Tempest Tubes' wells are built in, with permission (2026-11-21):
   `rom/tubes.c` (written by `tools/tubes.py` from MAME's merged

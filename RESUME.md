@@ -18,6 +18,9 @@
   `tpenhanced`, then
   `sh external/VectorPie/sdk/tools/vp-pack/vp-pack.sh <folder> build/vpk`.
   Never put the ROMs in the package. Bump `version` in `package/game.ini`.
+  Check that `run.sh` and the ini files have LF (`file package/*`): Git
+  here has `core.autocrlf=true`; `.gitattributes` keeps them LF, but a
+  worktree checked out before it (0.1.38's first package) had CRLF.
 - Releasing a package (as the other Enhanced games): a GitHub release
   `gh release create v<version> build/vpk/tpenhanced-<version>.vpk -R
   Endprodukt/TempestEnhanced` and the same file in the shared Google Drive
@@ -110,7 +113,5 @@
   src/rom/cax2026.c` and the checks in patch.c (their "before" bytes);
   `tools/tubes.py TEMPEST_ZIP > src/rom/tubes.c` writes Tubes'.
 - 0.1.38 is released (GitHub `v0.1.38`, Drive `games`, 2026-12-06).
-  Not on the cabinet, by the owner's wish (2026-12-06): install it there
-  (`tools/deploy.sh`, after checking no one else is using it; `roms/`
-  needs nothing new) only when the owner asks. Left to do: look at the
-  chooser's screen (vertical and horizontal).
+  Installed on the cabinet the same day. Left to do: play it on the
+  tube, look at the chooser's screen (vertical and horizontal).
